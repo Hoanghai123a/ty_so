@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseQrLinks, parseWifiDetails, readQrCache, writeQrCache } from "./src/qr-links.js";
+import { getTableUtilities, parseQrLinks, parseWifiDetails, readQrCache, writeQrCache } from "./src/qr-links.js";
 
 test("parses Wi-Fi QR content with spaces in the network name", () => {
   assert.deepEqual(
@@ -29,6 +29,18 @@ test("keeps web links compatible", () => {
       url: "http://192.168.1.7:8080/channels/1/cut-cam",
     }],
   );
+});
+
+test("phân loại đúng ba tiện ích trên thanh ngang", () => {
+  const links = parseQrLinks([
+    "Wi-Fi | WIFI:T:WPA;S:H2;P:1234;;",
+    "Cắt camera | http://192.168.1.7/camera",
+    "Bill | https://example.com/public-tables?store=h2",
+  ].join("\n"));
+  const utilities = getTableUtilities(links);
+  assert.equal(utilities.wifi.name, "Wi-Fi");
+  assert.equal(utilities.bill.name, "Bill");
+  assert.equal(utilities.camera.name, "Cắt camera");
 });
 
 test("extracts Wi-Fi details for the quick connect card", () => {

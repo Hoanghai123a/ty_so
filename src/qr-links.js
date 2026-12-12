@@ -46,6 +46,15 @@ export function qrImageUrl(url) {
   return `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(url)}`;
 }
 
+export function getTableUtilities(links) {
+  const wifi = links.find((entry) => /^WIFI:/i.test(entry.url));
+  const bill = links.find((entry) => /\/public-tables(?:[/?]|$)/i.test(entry.url));
+  const camera = links.find(
+    (entry) => entry !== wifi && entry !== bill && /camera/i.test(entry.name),
+  );
+  return { wifi, bill, camera };
+}
+
 export function parseWifiDetails(url) {
   if (typeof url !== "string" || !/^WIFI:/i.test(url)) return null;
 

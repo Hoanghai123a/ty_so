@@ -11,7 +11,7 @@ import {
   writeState,
 } from "./counter-state.js";
 import { getCounterGrid } from "./counter-layout.js";
-import { parseQrLinks, parseWifiDetails, qrImageUrl, readQrCache, writeQrCache } from "./qr-links.js";
+import { getTableUtilities, parseQrLinks, parseWifiDetails, qrImageUrl, readQrCache, writeQrCache } from "./qr-links.js";
 import "./styles.css";
 
 function formatScore(score) {
@@ -297,15 +297,11 @@ function SettingsDialog({
   );
 }
 
-function QrDialog({ links, error, hasOverride, onRefresh, onClose }) {
+function QrDialog({ links, error, hasOverride, title = "Tiện ích tại bàn", onRefresh, onClose }) {
   const [visibleQr, setVisibleQr] = useState({});
   const [copied, setCopied] = useState("");
   const [copyError, setCopyError] = useState("");
-  const wifi = links.find((entry) => /^WIFI:/i.test(entry.url));
-  const bill = links.find((entry) => /\/public-tables(?:[/?]|$)/i.test(entry.url));
-  const camera = links.find(
-    (entry) => entry !== wifi && entry !== bill && /camera/i.test(entry.name),
-  );
+  const { wifi, bill, camera } = getTableUtilities(links);
   const otherLinks = links.filter((entry) => entry !== wifi && entry !== bill && entry !== camera);
   const wifiDetails = wifi ? parseWifiDetails(wifi.url) : null;
 
@@ -334,11 +330,11 @@ function QrDialog({ links, error, hasOverride, onRefresh, onClose }) {
   }
 
   return (
-    <Dialog title="Tiện ích tại bàn" className="dialog-panel--qr" onClose={onClose}>
+    <Dialog title={title} className="dialog-panel--qr" onClose={onClose}>
       <div className="qr-dialog-body">
         <div className="qr-dialog-toolbar">
           <p className="field-hint">
-            {hasOverride ? "Danh sách tùy chỉnh trên thiết bị" : "Wi-Fi, bill và cắt camera"}
+            {hasOverride ? "Danh sách tùy chỉnh trên thiết bị" : title === "Tiện ích tại bàn" ? "Wi-Fi, bill và cắt camera" : "Tiện ích tại bàn"}
           </p>
           <button className="icon-button" type="button" aria-label="Làm mới mã QR" title="Làm mới" onClick={onRefresh}>
             ↻
@@ -1142,10 +1138,6 @@ function App() {
     setDialog(null);
   }
 
-  function openQrDialog() {
-    setDialog({ type: "qr" });
-  }
-
   async function reloadApp() {
     let nextState = appState;
     for (const { counterId, delta } of takePendingChanges(
@@ -1188,6 +1180,9 @@ function App() {
       ? counters.find((counter) => counter.id === dialog.sourceId)
       : null;
 
+  const utilities = getTableUtilities(qrLinks);
+  const wifiDetails = parseWifiDetails(utilities.wifi?.url);
+
   return (
     <div className="app-shell" data-grid-rows={counterGrid.rows}>
       <div className="app-frame">
@@ -1209,13 +1204,6 @@ function App() {
                 {isOnline ? "Đang trực tuyến" : "Đang ngoại tuyến"}
               </span>
             </span>
-            <button
-              className="button button--qr"
-              type="button"
-              onClick={openQrDialog}
-            >
-              Mã QR{qrLinks.length > 0 ? ` (${qrLinks.length})` : ""}
-            </button>
             <button
               className="icon-button header-reload"
               type="button"
@@ -1257,6 +1245,34 @@ function App() {
             </button>
           </div>
         </header>
+
+        <nav className="table-utilities" aria-label="Tiện ích tại bàn">
+          <div className="table-utilities__item table-utilities__item--wifi">
+            <strong>Wi-Fi{wifiDetails?.ssid ? `: ${wifiDetails.ssid}` : ""}</strong>
+            <span>{wifiDetails ? `Mật khẩu: ${wifiDetails.password || "Chưa cấu hình"}` : "Chưa cấu hình"}</span>
+          </div>
+          <a
+            className="table-utilities__item"
+            href={utilities.bill?.url}
+            target="_blank"
+            rel="noreferrer"
+            role="link"
+            aria-disabled={!utilities.bill}
+            onClick={(event) => { if (!utilities.bill) event.preventDefault(); }}
+          >
+            <strong>Xem bill</strong>
+            <span>{utilities.bill ? "Bill và thanh toán" : "Chưa cấu hình"}</span>
+          </a>
+          <button
+            className="table-utilities__item"
+            type="button"
+            disabled={!utilities.camera}
+            onClick={() => setDialog({ type: "qr", utility: "camera", title: "Cắt cam" })}
+          >
+            <strong>Cắt cam</strong>
+            <span>{utilities.camera ? "Quét mã camera" : "Chưa cấu hình"}</span>
+          </button>
+        </nav>
 
         {counters.length > 0 ? (
           <main
@@ -1362,7 +1378,8 @@ function App() {
       )}
       {dialog?.type === "qr" && (
         <QrDialog
-          links={qrLinks}
+          links={dialog.utility ? qrLinks.filter((entry) => entry === utilities[dialog.utility]) : qrLinks}
+          title={dialog.title}
           error={qrError}
           hasOverride={qrHasOverride}
           onRefresh={refreshQr}
